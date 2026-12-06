@@ -9,6 +9,7 @@
 <meta name="theme-color" content="#0f172a">
 <meta name="mobile-web-app-capable" content="yes">
 <title>Fixture Spare</title>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
 <link id="favIco" rel="icon" type="image/png" href="">
 <link id="appIco" rel="apple-touch-icon" href="">
 <link id="pwaMan" rel="manifest" href="">
@@ -132,7 +133,7 @@ button{background:var(--acc);color:#fff;border:0;font-weight:bold;cursor:pointer
 </div>
 <div id="mod" class="mod hid"><div class="mbox"><h3 id="mTit" style="margin:0">Spare</h3><p style="margin:4px 0 8px">Common Stock: <b id="mStk">0</b> Nos</p><div class="row" style="margin-bottom:6px"><button id="mBtnIN" class="fbtn inOn" onclick="setMode('IN')">+ Stock IN</button><button id="mBtnOUT" class="fbtn" onclick="setMode('OUT')">- Stock OUT</button></div><select id="tShift"><option value="Shift A">Shift A</option><option value="Shift B">Shift B</option><option value="Shift C">Shift C</option><option value="General Shift">General Shift</option></select><div class="row"><input type="date" id="tD"><input type="time" id="tTm"></div><select id="tSupSel" onchange="if(this.value==='OTHER'){tSup.classList.remove('hid')}else{tSup.classList.add('hid');tSup.value=this.value}"></select><input id="tSup" class="hid" placeholder="Type New Supplier Name *"><div id="inFields"><input type="number" id="tQIn" placeholder="In Stock Qty *"><select id="tQual"><option value="OK / Good">Quality: OK / Good</option><option value="Checked & Approved">Quality: Checked & Approved</option><option value="Hold / Rework">Quality: Hold / Rework</option></select><input id="tGIn" placeholder="Given By *"><input id="tTIn" placeholder="Taken By *"></div><div id="outFields" class="hid"><select id="tLSel"></select><input id="tTOut" placeholder="Taken By *"><input type="number" id="tQOut" placeholder="Out Stock Qty *"></div><button id="btnSubmitTx" class="g" onclick="tx()">Save Stock IN</button><div id="admSpBox" class="hid"><hr><small style="color:var(--sub)">Admin Only: Edit Spare</small><input id="eMac" placeholder="Machine"><input id="eCode" placeholder="Item Code"><input id="eN" placeholder="Edit Name"><div class="row"><input type="number" id="eM" placeholder="Min"><input type="number" id="eMax" placeholder="Max"><input type="number" id="eRate" placeholder="Rate ₹"></div><div class="row"><button class="w" onclick="edSp()">Update</button><button class="r" style="width:auto" onclick="delSp()">Del</button></div></div><button class="s" style="margin-top:8px" onclick="cls()">Close</button></div></div>
 <script>
-var APP_VER="v20.0";
+var APP_VER="v21.0";
 var U="https://fixture-spare-tracker-default-rtdb.firebaseio.com/spareApp.json";
 var defIco="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='22' fill='%232563eb'/><text x='50' y='67' font-size='52' font-weight='bold' font-family='sans-serif' text-anchor='middle' fill='white'>FS</text></svg>";
 var db={members:[{id:"M01",name:"Admin 1",role:"Admin",pin:"1234"}],suppliers:[{name:"Local Vendor"}],lines:["U66 Line","Auto Line"],spares:[],logs:[],ui:{th:0,wp:"",ic:"",iv:0}};
@@ -221,32 +222,40 @@ function dlLineExcel(ln){
   var ym=(repMon.value||today().slice(0,7)),days=[];
   for(var d=1;d<=31;d++)days.push(d+(d===1||d===21||d===31?"st":d===2||d===22?"nd":d===3||d===23?"rd":"th"));
   var hdr=["S.NO","Machine","ITEM CODE","Fixture Spares Name","Min Req","Max Req","Opening Stock"].concat(days).concat([ln+" TOTAL USE","Closing Stock","RATE","TOTAL RATE"]);
-  var rows=[
-    "KAY JAY FORGINGS LIMITED - HOSUR",
-    "MODEL: "+ln+" FIXTURE SPARES MONITORING SHEET ("+ym+")",
-    "",
-    hdr.join(",")
+  var aoa=[
+    ["KAY JAY FORGINGS LIMITED - HOSUR"],
+    ["MODEL: "+ln+" FIXTURE SPARES MONITORING SHEET ("+ym+")"],
+    [],
+    hdr
   ];
+  var maxSp=22,maxMac=16,maxCd=12;
   db.spares.forEach((s,idx)=>{
-    var dOut=Array(31).fill(0),lineOut=0,allOut=0,allIn=0;
+    var dOut=Array(31).fill(""),lineOut=0,allOut=0,allIn=0;
     db.logs.forEach(l=>{
       if(l.spare===s.name&&(l.dt||"").startsWith(ym)){
         var day=+l.dt.slice(8,10);
         if(l.type==="OUT"){
           allOut+=(+l.val||0);
-          if((l.line||"")===ln){if(day>=1&&day<=31)dOut[day-1]+=(+l.val||0);lineOut+=(+l.val||0)}
+          if((l.line||"")===ln){if(day>=1&&day<=31)dOut[day-1]=(+dOut[day-1]||0)+(+l.val||0);lineOut+=(+l.val||0)}
         }else if(l.type==="IN")allIn+=(+l.val||0);
       }
     });
     var bal=+s.qty||0,opn=bal+allOut-allIn,rt=+s.rate||0,totRt=lineOut*rt;
-    var clean=v=>'"'+String(v||"").replace(/"/g,'""')+'"';
-    rows.push([idx+1,clean(s.cat),clean(s.code),clean(s.name),s.min||0,s.max||0,opn].concat(dOut.map(x=>x||"")).concat([lineOut,bal,rt,totRt]).join(","));
+    if((s.name||"").length+4>maxSp)maxSp=(s.name||"").length+4;
+    if((s.cat||"").length+4>maxMac)maxMac=(s.cat||"").length+4;
+    if((s.code||"").length+3>maxCd)maxCd=(s.code||"").length+3;
+    aoa.push([idx+1,s.cat||"",s.code||"",s.name||"",s.min||0,s.max||0,opn].concat(dOut).concat([lineOut,bal,rt,totRt]));
   });
-  var fn=ln.replace(/\s+/g,"_")+"_"+ym+".csv";
-  var a=document.createElement("a");
-  a.href="data:text/csv;charset=utf-8,"+encodeURIComponent("\uFEFF"+rows.join("\n"));
-  a.download=fn;a.target="_blank";
-  document.body.appendChild(a);a.click();document.body.removeChild(a);
+  var fn=ln.replace(/\s+/g,"_")+"_"+ym+".xlsx";
+  if(window.XLSX){
+    var wb=XLSX.utils.book_new();
+    var ws=XLSX.utils.aoa_to_sheet(aoa);
+    ws["!cols"]=[{wch:6},{wch:maxMac},{wch:maxCd},{wch:maxSp},{wch:9},{wch:9},{wch:14}].concat(Array(31).fill({wch:5})).concat([{wch:16},{wch:14},{wch:9},{wch:13}]);
+    XLSX.utils.book_append_sheet(wb,ws,ln.slice(0,30));
+    XLSX.writeFile(wb,fn);
+  }else{
+    alert("Internet slow machii, wait 3 secs and tap Download again!");
+  }
 }
 load();setInterval(load,12000);
 </script>
